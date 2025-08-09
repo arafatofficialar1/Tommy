@@ -4,7 +4,7 @@ import { useState } from "react"
 import { NavLink, useLocation } from "react-router-dom"
 import { toast, ToastContainer } from "react-toastify"
 import "react-toastify/dist/ReactToastify.css"
-import { useSearchDecisionMakersMutation, useSaveCompanyMutation, useSaveDecisionMakerMutation, useBusinessSearchMutation } from "../../../Redux/feature/ApiSlice"
+import { useSearchDecisionMakersMutation, useSaveCompanyMutation, useSaveDecisionMakerMutation, useSaveDecisionMakerByPathMutation } from "../../../Redux/feature/ApiSlice"
 
 const CompanyDetails = () => {
   const location = useLocation()
@@ -18,7 +18,10 @@ const CompanyDetails = () => {
   const [searchDecisionMakers, { isLoading: isSearchingDecisionMakers }] = useSearchDecisionMakersMutation()
   const [saveCompany, { isLoading: isSavingCompany }] = useSaveCompanyMutation()
   const [saveDecisionMaker, { isLoading: isSavingDecisionMaker }] = useSaveDecisionMakerMutation()
-  const [businessSearch, { isLoading: isSearchingCompany }] = useBusinessSearchMutation()
+  const [saveDecisionMakerByPath] = useSaveDecisionMakerByPathMutation()
+
+  // Debug: Log the function to make sure it's the right one
+  console.log('🔍 searchDecisionMakers function:', searchDecisionMakers)
 
   // Decision maker options
   const decisionMakerOptions = [
@@ -107,12 +110,21 @@ const CompanyDetails = () => {
     }
 
     try {
-      console.log('💾 Saving decision maker:', decisionMaker.apiId, decisionMaker.name)
-      await saveDecisionMaker(decisionMaker.apiId).unwrap()
+      console.log('💾 Saving decision maker with ID:', decisionMaker.apiId, decisionMaker.name)
+      
+      // The correct endpoint format is /search/save_decision_maker/{id} using POST
+      // Use saveDecisionMakerByPath which should be configured in Redux to use this format
+      const response = await saveDecisionMakerByPath(decisionMaker.apiId).unwrap()
+      console.log('✅ Save decision maker response:', response)
       toast.success(`Decision maker ${decisionMaker.name} saved successfully!`)
     } catch (error) {
       console.error('❌ Failed to save decision maker:', error)
-      toast.error(`Failed to save decision maker: ${error.data?.detail || error.message || 'Unknown error'}`)
+      console.error('Error status:', error.status, 'Error data:', error.data)
+      
+      // Log the attempted URL to help with debugging
+      console.error('Attempted endpoint:', `/search/save_decision_maker/${decisionMaker.apiId}`)
+      
+      toast.error(`Failed to save decision maker: ${error.data?.detail || error.message || 'API endpoint not found (404)'}`)
     }
   }
 
@@ -136,96 +148,37 @@ const CompanyDetails = () => {
       console.log('🔍 Data source:', companyData.source)
       console.log(`🔍 Searching decision makers for company ${companyData.id} with designation ${designation}`)
 
-      // If this company comes from saved companies, we need to search for it first
-      // to get it into the "search context" that the backend expects
-      if (companyData.source === 'saved_companies' || companyData.source === 'platform') {
-        console.log('🔄 Company from saved list - searching first to establish context...')
+      // Use unified endpoint for both saved companies and search results
+      console.log('🔍 About to call decision makers API with:', {
+        companyId: companyData.id,
+        designation: designation,
+        source: companyData.source,
+        endpoint: '/search/company/{id}/decision-maker/{designation}/'
+      })
 
-        try {
-          // Search for the company by name to get it into search context
-          const searchResponse = await businessSearch({
-            company_name: companyData.name,
-            location: "",
-            category: "",
-            company_size: "",
-            previous_results_count: 0
-          }).unwrap()
+      console.log('🚀 CALLING DECISION MAKERS API - /search/company/{id}/decision-maker/{designation}/')
+      const response = await searchDecisionMakers({
+        companyId: companyData.id,
+        designation: designation
+      }).unwrap()
 
-          console.log('🔍 Company search response:', searchResponse)
+      console.log('✅ Decision makers found:', response)
 
-          // Find the matching company in search results
-          const matchingCompany = searchResponse.result?.find(company =>
-            company.name.toLowerCase() === companyData.name.toLowerCase()
-          )
-
-          if (matchingCompany) {
-            console.log('✅ Found matching company in search results:', matchingCompany)
-            // Use the search result company ID for decision makers
-            const searchCompanyId = matchingCompany.id
-
-            const response = await searchDecisionMakers({
-              companyId: searchCompanyId,
-              designation: designation
-            }).unwrap()
-
-            console.log('✅ Decision makers found using search company ID:', response)
-
-            // Process the response...
-            if (response.success && response.name && response.email) {
-              const newDecisionMaker = {
-                id: response.id || Date.now(),
-                apiId: response.id,
-                name: response.name,
-                designation: response.designation.toUpperCase(),
-                website: companyData.website,
-                email: response.email
-              }
-
-              setDecisionMakers(prev => [...prev, newDecisionMaker])
-              toast.success(`Added ${response.name} (${response.designation.toUpperCase()}) to leads`)
-            } else {
-              toast.success(`Found decision makers for ${designation.toUpperCase()}`)
-            }
-
-          } else {
-            console.log('❌ Company not found in search results')
-            toast.error('Company not found in search results. Cannot find decision makers.')
-            return
-          }
-
-        } catch (searchError) {
-          console.error('❌ Failed to search for company:', searchError)
-          toast.error('Failed to search for company. Cannot find decision makers.')
-          return
+      // Process the response...
+      if (response.success && response.name && response.email) {
+        const newDecisionMaker = {
+          id: response.id || Date.now(),
+          apiId: response.id,
+          name: response.name,
+          designation: response.designation.toUpperCase(),
+          website: companyData.website,
+          email: response.email
         }
 
+        setDecisionMakers(prev => [...prev, newDecisionMaker])
+        toast.success(`Added ${response.name} (${response.designation.toUpperCase()}) to leads`)
       } else {
-        // Company from direct search - use normal flow
-        console.log('🔍 Company from search results - using direct decision makers API')
-
-        const response = await searchDecisionMakers({
-          companyId: companyData.id,
-          designation: designation
-        }).unwrap()
-
-        console.log('✅ Decision makers found:', response)
-
-        // Process the response...
-        if (response.success && response.name && response.email) {
-          const newDecisionMaker = {
-            id: response.id || Date.now(),
-            apiId: response.id,
-            name: response.name,
-            designation: response.designation.toUpperCase(),
-            website: companyData.website,
-            email: response.email
-          }
-
-          setDecisionMakers(prev => [...prev, newDecisionMaker])
-          toast.success(`Added ${response.name} (${response.designation.toUpperCase()}) to leads`)
-        } else {
-          toast.success(`Found decision makers for ${designation.toUpperCase()}`)
-        }
+        toast.success(`Found decision makers for ${designation.toUpperCase()}`)
       }
 
       setIsModalOpen(false)

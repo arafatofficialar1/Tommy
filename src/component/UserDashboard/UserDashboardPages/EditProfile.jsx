@@ -30,59 +30,9 @@ function EditProfile() {
     companyContactNumber: "",
   })
   const [imagePreview, setImagePreview] = useState(null)
-  const [manualProfileData, setManualProfileData] = useState(null)
   const navigate = useNavigate()
   const [updateProfile, { isLoading, isSuccess, isError, error }] = useUpdateProfileMutation()
   const { data: profileData, isLoading: isLoadingProfile, error: profileError } = useGetProfileQuery()
-
-  // Manual fetch as fallback
-  const fetchProfileManually = async () => {
-    const token = localStorage.getItem('accessToken')
-    if (!token) {
-      console.log('❌ No token available for manual fetch')
-      return
-    }
-
-    try {
-      console.log('🔄 Attempting manual profile fetch...')
-      const response = await fetch('https://multiply-mint-ghost.ngrok-free.app/accounts/profile/', {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'ngrok-skip-browser-warning': 'true'
-        }
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        console.log('✅ Manual fetch successful:', data)
-        setManualProfileData(data)
-      } else {
-        console.log('❌ Manual fetch failed:', response.status, response.statusText)
-      }
-    } catch (error) {
-      console.error('❌ Manual fetch error:', error)
-    }
-  }
-
-  useEffect(() => {
-    if (profileError) {
-      console.log('🔄 RTK Query failed, trying manual fetch...')
-      fetchProfileManually()
-    }
-  }, [profileError])
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!profileData && !isLoadingProfile && !manualProfileData) {
-        console.log('🔄 No data after 2 seconds, trying manual fetch...')
-        fetchProfileManually()
-      }
-    }, 2000)
-
-    return () => clearTimeout(timer)
-  }, [profileData, isLoadingProfile, manualProfileData])
 
   const populateFormData = (data) => {
     if (!data) return
@@ -131,13 +81,7 @@ function EditProfile() {
     }
   }, [profileData])
 
-  // Populate form when manual fetch data is available
-  useEffect(() => {
-    if (manualProfileData && !profileData) {
-      console.log('📋 Using Manual Fetch data')
-      populateFormData(manualProfileData)
-    }
-  }, [manualProfileData, profileData])
+  // Form data is populated from RTK Query data above
 
   const handleChange = (e) => {
     const { name, value } = e.target

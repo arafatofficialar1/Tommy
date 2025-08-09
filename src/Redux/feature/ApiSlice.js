@@ -1,6 +1,6 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
-export const baseUrl = "https://multiply-mint-ghost.ngrok-free.app/";
+export const baseUrl = "http://10.10.13.85:3000"
 export const baseApiUrl = `${baseUrl}`;
 
 const baseQuery = fetchBaseQuery({
@@ -224,15 +224,22 @@ export const ApiSlice = createApi({
         }),
         searchDecisionMakers: builder.mutation({
             query: ({ companyId, designation }) => ({
-                url: `/search/search-company-decision-makers/${companyId}/${designation}/`,
+                url: `/search/company/${companyId}/decision-maker/${designation}/`,
                 method: "POST"
             }),
         }),
         saveDecisionMaker: builder.mutation({
             query: (decisionMakerId) => ({
+                url: "/search/save_decision_maker/",
+                method: "POST",
+                body: { id: decisionMakerId, decision_maker_id: decisionMakerId }
+            }),
+        }),
+        saveDecisionMakerByPath: builder.mutation({
+            query: (decisionMakerId) => ({
                 url: `/search/save_decision_maker/${decisionMakerId}/`,
                 method: "POST"
-            }),
+            })
         }),
 
         getSavedDecisionMakers: builder.query({
@@ -303,6 +310,7 @@ export const {
     useGetCountryOptionsMutation,
     useSearchDecisionMakersMutation,
     useSaveDecisionMakerMutation,
+    useSaveDecisionMakerByPathMutation,
     useGetSavedDecisionMakersQuery,
     useDeleteDecisionMakerMutation,
     useGenerateEmailTemplateMutation,

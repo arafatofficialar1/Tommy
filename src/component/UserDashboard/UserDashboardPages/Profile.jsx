@@ -2,125 +2,27 @@ import { FaEdit } from 'react-icons/fa';
 import { NavLink } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import google  from '../../../image/google.png';
-import { useGoogleConnectMutation } from '../../../Redux/feature/ApiSlice';
+import { useGoogleConnectMutation, useGetProfileQuery } from '../../../Redux/feature/ApiSlice';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
 
 function Profile() {
-    const [userData, setUserData] = useState(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState(null);
     const [googleConnect, { isLoading: isConnecting }] = useGoogleConnectMutation();
 
-    // Simple fetch function that actually works
-    const fetchProfileData = async () => {
-        const token = localStorage.getItem('accessToken');
-
-        if (!token) {
-            setError({ message: 'No authentication token found. Please log in again.' });
-            setIsLoading(false);
-            return;
-        }
-
-        try {
-            setIsLoading(true);
-            setError(null);
+    // Use RTK Query hook for profile data
+    const {
+        data: userData,
+        error,
+        isLoading,
+        refetch
+    } = useGetProfileQuery();
 
 
 
-            const response = await fetch('https://multiply-mint-ghost.ngrok-free.app/accounts/profile/', {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                   "ngrok-skip-browser-warning":"true"
-                },
-                
-            
-            });
 
-
-
-            if (response.ok) {
-                // First get the response as text to check if it's HTML
-                const responseText = await response.text();
-
-                // Check if response is HTML (ngrok warning page)
-                if (responseText.trim().startsWith('<!DOCTYPE') || responseText.trim().startsWith('<html')) {
-                    setError({
-                        message: 'Please refresh the page or try again.',
-                        status: 200,
-                        type: 'NGROK_WARNING'
-                    });
-                    return;
-                }
-
-                // Try to parse as JSON
-                try {
-                    const data = JSON.parse(responseText);
-                    console.log('✅ Profile data received:', data);
-                    console.log('🏢 Company profile data:', data.company_profile);
-                    setUserData(data);
-                } catch {
-                    setError({
-                        message: 'Unable to load profile data.',
-                        status: 200,
-                        type: 'PARSE_ERROR'
-                    });
-                }
-            } else if (response.status === 404) {
-                console.log('📭 Profile not found (404)');
-                setError({
-                    message: 'No profile found. Create your profile by clicking Edit Profile.',
-                    status: 404
-                });
-            } else if (response.status === 401) {
-                console.log('🔐 Authentication failed (401)');
-                setError({
-                    message: 'Authentication failed. Please log in again.',
-                    status: 401
-                });
-            } else {
-                const errorData = await response.text();
-                console.log('❌ HTTP Error:', response.status, errorData);
-                setError({
-                    message: `Failed to load profile (${response.status})`,
-                    status: response.status,
-                    details: errorData
-                });
-            }
-        } catch (err) {
-            console.error('❌ Network/Fetch error:', err);
-            console.error('❌ Error type:', err.name);
-            console.error('❌ Error message:', err.message);
-
-            // More specific error handling
-            if (err.name === 'TypeError' && err.message.includes('Failed to fetch')) {
-                setError({
-                    message: 'Cannot connect to server. This might be a CORS issue or the server is down.',
-                    details: `${err.name}: ${err.message}`,
-                    type: 'NETWORK_ERROR'
-                });
-            } else {
-                setError({
-                    message: 'Network error. Please check your connection.',
-                    details: `${err.name}: ${err.message}`,
-                    type: 'UNKNOWN_ERROR'
-                });
-            }
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-
-
-    // Load profile data when component mounts
+    // Check for OAuth callback parameters
     useEffect(() => {
-        fetchProfileData();
-
-        // Check for OAuth callback parameters
         const urlParams = new URLSearchParams(window.location.search);
         const oauthStatus = urlParams.get('oauth');
 
@@ -240,7 +142,6 @@ function Profile() {
     // Show error but still allow editing
     if (error) {
         const isProfileNotFound = error.status === 404;
-        const isNgrokWarning = error.type === 'NGROK_WARNING';
 
         let bgColor, title, message;
 
@@ -248,14 +149,10 @@ function Profile() {
             bgColor = "bg-blue-100 border-blue-400 text-blue-700";
             title = "No Profile Found";
             message = "You haven't created a profile yet. Click 'Edit Profile' above to create one!";
-        } else if (isNgrokWarning) {
-            bgColor = "bg-yellow-100 border-yellow-400 text-yellow-700";
-            title = "ngrok Warning Page Detected";
-            message = "The server is returning the ngrok warning page instead of your data.";
         } else {
             bgColor = "bg-red-100 border-red-400 text-red-700";
             title = "Error Loading Profile";
-            message = error.message;
+            message = error.data?.message || error.message || 'Failed to load profile data';
         }
 
         return (
